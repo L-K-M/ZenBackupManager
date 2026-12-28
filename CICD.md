@@ -1,6 +1,6 @@
 # CI/CD
 
-Two GitHub Actions workflows, both on `macos-14` with Xcode pinned to **16.2**. ZenBackupManager
+Two GitHub Actions workflows, both on `macos-26` with Xcode pinned to **26.6**. ZenBackupManager
 has no external package dependencies; nothing is resolved or vendored.
 
 **Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
@@ -9,9 +9,10 @@ pushes to `main` they are skipped.
 
 ## CI — `.github/workflows/ci.yml`
 
-Runs on pull requests and pushes to `main` (and `claude/**` working branches).
+Runs when started by hand. On pull requests and pushes to `main` (and `claude/**`
+working branches) its job is skipped.
 
-1. Checkout, select Xcode 16.2, install `xcbeautify`.
+1. Checkout, select Xcode 26.6, install `xcbeautify`.
 2. `xcodebuild clean test` with `CODE_SIGNING_ALLOWED=NO`.
 3. On failure, upload `TestResults.xcresult`.
 
