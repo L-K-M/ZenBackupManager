@@ -3,6 +3,10 @@
 Two GitHub Actions workflows, both on `macos-14` with Xcode pinned to **16.2**. ZenBackupManager
 has no external package dependencies; nothing is resolved or vendored.
 
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ci.yml --ref <branch>`). On pull requests and
+pushes to `main` they are skipped.
+
 ## CI — `.github/workflows/ci.yml`
 
 Runs on pull requests and pushes to `main` (and `claude/**` working branches).

@@ -26,3 +26,11 @@ xcodebuild -project ZenBackupManager.xcodeproj -scheme ZenBackupManager \
 
 CI mirrors RepoMen. Publication is a separate explicit release action; do not
 create or push a release tag as part of ordinary feature work.
+
+## Mac checks on GitHub
+
+GitHub has few Mac machines, so its Mac jobs run only for releases and when
+started by hand: `gh workflow run ci.yml --ref <branch>`. On pull requests
+they are skipped. After changing code that only a Mac can build, run the build
+and the tests on a Mac before merging, or start the job by hand and wait for
+it.
