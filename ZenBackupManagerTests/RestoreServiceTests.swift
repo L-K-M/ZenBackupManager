@@ -93,6 +93,68 @@ final class RestoreServiceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: legacyTarget), Fixture.legacy)
     }
 
+    // MARK: - What Undo goes back to after something failed
+
+    private func latestCopy() throws -> SafetyArchive {
+        try XCTUnwrap(SafetyArchive.list(root: safetyRoot, profile: profile).first)
+    }
+
+    private var failing: RestoreService {
+        RestoreService(safetyRoot: safetyRoot, isZenRunning: { false }, write: { data, file in
+            try SessionFiles.write(data, to: file)
+            throw BackupError.invalid("Simulated failure after replacement")
+        })
+    }
+
+    func testAFailedRestoreDoesNotBecomeTheOneToUndo() throws {
+        let original = Fixture.compressed("{\"tabs\":[],\"spaces\":[]}")
+        try original.write(to: modernTarget)
+        let completed = try service.restore(backup(), to: profile)
+        XCTAssertThrowsError(try failing.restore(backup(Fixture.legacy), to: profile))
+
+        // The app offers the newest copy. That has to be the one from before
+        // the last restore that went through.
+        let latest = try latestCopy()
+        XCTAssertEqual(latest.directory.lastPathComponent, completed.directory.lastPathComponent)
+        _ = try service.undo(latest, profile: profile)
+        XCTAssertEqual(try Data(contentsOf: modernTarget), original)
+    }
+
+    func testAFailedUndoCanBeTriedAgain() throws {
+        let original = Fixture.compressed("{\"tabs\":[],\"spaces\":[]}")
+        try original.write(to: modernTarget)
+        let completed = try service.restore(backup(), to: profile)
+        XCTAssertThrowsError(try failing.undo(completed, profile: profile))
+        XCTAssertEqual(try Data(contentsOf: modernTarget), Fixture.modern)
+
+        _ = try service.undo(latestCopy(), profile: profile)
+        XCTAssertEqual(try Data(contentsOf: modernTarget), original)
+    }
+
+    func testAnUndoStoppedByTheBrowserLeavesNoCopy() throws {
+        try Fixture.legacy.write(to: legacyTarget)
+        let completed = try service.restore(backup(), to: profile)
+        var checks = 0
+        let interrupted = RestoreService(safetyRoot: safetyRoot, isZenRunning: { checks += 1; return checks > 1 })
+        XCTAssertThrowsError(try interrupted.undo(completed, profile: profile))
+        XCTAssertEqual(try latestCopy().directory.lastPathComponent, completed.directory.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: modernTarget), Fixture.modern)
+    }
+
+    func testACopyStaysWhenTheFilesCouldNotBePutBack() throws {
+        try Fixture.modern.write(to: modernTarget)
+        let copies = safetyRoot
+        let broken = RestoreService(safetyRoot: copies, isZenRunning: { false }, write: { _, _ in
+            // Damages the copy, so that putting the files back fails as well.
+            for copy in try FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil) {
+                try Data("damaged".utf8).write(to: copy.appendingPathComponent("zen-sessions.jsonlz4"))
+            }
+            throw BackupError.invalid("Simulated failure before replacement")
+        })
+        XCTAssertThrowsError(try broken.restore(backup(), to: profile))
+        XCTAssertEqual(try SafetyArchive.list(root: safetyRoot, profile: profile).count, 1)
+    }
+
     func testTamperedSafetyCopyCannotUndo() throws {
         try Fixture.modern.write(to: modernTarget)
         let archive = try service.restore(backup(Fixture.legacy), to: profile)

@@ -46,7 +46,10 @@ struct RestoreService {
         defer { withExtendedLifetime(lock) {} }
         let contents = try archive.verifiedContents(profile: profile)
         let safety = try SafetyArchive.create(profile: profile, root: safetyRoot, reason: "Before undo")
-        guard !isZenRunning() else { throw BackupError.zenRunning }
+        guard !isZenRunning() else {
+            discard(safety)
+            throw BackupError.zenRunning
+        }
         do { try apply(contents, profile: profile, writer: write) }
         catch { try rollback(safety, profile: profile, originalError: error) }
         return safety
@@ -58,7 +61,16 @@ struct RestoreService {
         } catch {
             throw BackupError.invalid("Restore failed and rollback could not finish. Your original files are preserved at \(archive.directory.path). Restore error: \(originalError.localizedDescription) Rollback error: \(error.localizedDescription)")
         }
+        discard(archive)
         throw BackupError.invalid("No restore was completed; original session files were put back. \(originalError.localizedDescription)")
+    }
+
+    /// Removes the copy of an operation that changed nothing in the end. Kept, it
+    /// would be the newest one, and Undo would offer it instead of the copy from
+    /// before the last restore that went through. Only for files that are back
+    /// and verified, or were never touched.
+    private func discard(_ archive: SafetyArchive) {
+        try? FileManager.default.removeItem(at: archive.directory)
     }
 
     private func apply(_ contents: [String: Data], profile: ZenProfile, writer: (Data, URL) throws -> Void) throws {
